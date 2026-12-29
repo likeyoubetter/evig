@@ -20,6 +20,7 @@ button,input,select{font:inherit;color:inherit;background:var(--card);border:1px
 button{cursor:pointer}
 button:disabled{opacity:.5;cursor:wait}
 input{flex:1;min-width:0}
+.ext{flex:0 0 96px}
 :focus-visible{outline:2px solid #4a7dbd;outline-offset:2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:10px}
 #setup{margin-bottom:10px}
@@ -48,17 +49,17 @@ ol{margin:6px 0 0;padding-left:20px;color:var(--sub);font-size:13px}
     <button id="save">저장</button>
   </div>
 
-  <h2>이미지 올리기</h2>
-  <p class="sub">같은 이름과 확장자로 다시 올리면 링크는 그대로, 사진만 바뀜</p>
+  <h2>파일 올리기</h2>
+  <p class="sub">같은 이름과 확장자로 다시 올리면 링크는 그대로이고 내용만 바뀌어요</p>
 
   <section class="card">
     <button id="drop">눌러서 선택 / 끌어다 놓기 / Ctrl+V</button>
-    <input id="file" type="file" accept="image/*" hidden>
+    <input id="file" type="file" hidden>
     <div class="row">
       <input id="name" placeholder="파일 이름" aria-label="파일 이름" autocapitalize="off" spellcheck="false">
-      <select id="ext" aria-label="확장자"><option value="png">.png</option><option value="jpg">.jpg</option><option value="gif">.gif</option><option value="webp">.webp</option></select>
+      <input id="ext" class="ext" placeholder="확장자" aria-label="확장자" autocapitalize="off" spellcheck="false">
     </div>
-    <p class="label">내 이미지 링크</p>
+    <p class="label">내 파일 링크</p>
     <div class="link">
       <a id="link" target="_blank" rel="noopener"></a>
       <button id="copy">복사</button>
@@ -68,7 +69,7 @@ ol{margin:6px 0 0;padding-left:20px;color:var(--sub);font-size:13px}
   </section>
 
   <section id="result" class="card" hidden>
-    <h3>올렸어</h3>
+    <h3>올렸어요</h3>
     <div class="row">
       <button id="copydone">링크 복사</button>
       <button id="tag">HTML 태그 복사</button>
@@ -78,7 +79,7 @@ ol{margin:6px 0 0;padding-left:20px;color:var(--sub);font-size:13px}
   <section class="how">
     <h3>사용 방법</h3>
     <ol>
-      <li>사진을 고르고 이름 정하기</li>
+      <li>파일을 고르고 이름 정하기 (25MB까지)</li>
       <li>올리고 링크 복사하기</li>
       <li>바꿀 땐 같은 이름과 확장자로 다시 올리기</li>
     </ol>
@@ -99,33 +100,45 @@ $('save').onclick=()=>{
   try{localStorage.setItem('evig-token',token)}catch(e){}
   $('token').value='';
   $('setup').hidden=!!token;
-  say(token?'토큰을 저장했어.':'토큰을 지웠어.');
+  say(token?'토큰을 저장했어요.':'토큰을 지웠어요.');
 };
 
 const fileName=()=>$('name').value.trim().toLowerCase();
 const valid=n=>/^[a-z0-9_-]+$/.test(n);
+const MAX=25*1024*1024;
+const IMG=['png','jpg','gif','webp'];
+const getExt=()=>$('ext').value.trim().toLowerCase().replace(/^\./,'').replace('jpeg','jpg');
+const validExt=x=>/^[a-z0-9]{1,10}$/.test(x);
+// 이미지는 기존처럼 images/, 나머지는 files/
+const pathOf=(n,x)=>`${IMG.includes(x)||x==='svg'?'images':'files'}/${n}.${x}`;
 function preview(){
   const n=fileName(), a=$('link');
-  if(valid(n)){
-    a.href=BASE+`images/${n}.${$('ext').value}`;
+  const x=getExt();
+  if(valid(n)&&validExt(x)){
+    a.href=BASE+pathOf(n,x);
     a.textContent=a.href.replace('https://','');
   }else{
     a.removeAttribute('href');
-    a.textContent=n?'이름은 영문, 숫자, -, _ 만 돼':'이름을 정하면 링크가 보여';
+    a.textContent=n&&!valid(n)?'이름은 영문, 숫자, -, _ 만 쓸 수 있어요':'이름과 확장자를 정하면 링크가 보여요';
   }
 }
-$('name').oninput=$('ext').onchange=preview;
+$('name').oninput=$('ext').oninput=preview;
 preview();
 
 function pick(f){
-  if(!f||!f.type.startsWith('image/'))return say('사진 파일을 골라줘.');
+  if(!f)return;
+  if(f.size>MAX)return say('25MB 이하 파일만 올릴 수 있어요.');
   picked=f;
-  const img=new Image();
-  img.src=URL.createObjectURL(f);
-  img.alt='';
-  $('drop').replaceChildren(img,f.name||'붙여넣은 사진');
-  const t=f.type.split('/')[1].replace('jpeg','jpg');
-  if(['png','jpg','gif','webp'].includes(t))$('ext').value=t;
+  const label=`${f.name||'붙여넣은 파일'} (${f.size<1048576?Math.ceil(f.size/1024)+'KB':(f.size/1048576).toFixed(1)+'MB'})`;
+  if(f.type.startsWith('image/')){
+    const img=new Image();
+    img.src=URL.createObjectURL(f);
+    img.alt='';
+    $('drop').replaceChildren(img,label);
+  }else $('drop').replaceChildren('📄 '+label);
+  const dot=(f.name||'').lastIndexOf('.');
+  const x=dot>=0?f.name.slice(dot+1):(f.type.split('/')[1]||'');
+  $('ext').value=x.toLowerCase().replace('jpeg','jpg').replace('svg+xml','svg');
   preview();
   say('');
 }
@@ -137,9 +150,11 @@ addEventListener('dragleave',()=>$('drop').classList.remove('over'));
 addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');pick(e.dataTransfer.files[0])});
 
 async function convert(f,ext){
+  // 그림끼리 확장자를 바꿀 때만 변환, 나머지는 원본 그대로
+  if(!f.type.startsWith('image/')||!IMG.includes(ext))return f;
   const type='image/'+(ext==='jpg'?'jpeg':ext);
   if(f.type===type)return f;
-  if(ext==='gif')throw new Error('GIF는 GIF 파일만 올릴 수 있어.');
+  if(ext==='gif')throw new Error('GIF는 GIF 파일만 올릴 수 있어요.');
   const bmp=await createImageBitmap(f);
   const c=document.createElement('canvas');
   c.width=bmp.width;c.height=bmp.height;
@@ -151,11 +166,12 @@ async function convert(f,ext){
 const base64=b=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(b)});
 
 $('up').onclick=async()=>{
-  const name=fileName(), ext=$('ext').value;
-  if(!token){$('setup').hidden=false;return say('토큰을 먼저 저장해줘.')}
-  if(!picked)return say('사진을 먼저 골라줘.');
-  if(!valid(name))return say('이름은 영문, 숫자, -, _ 만 돼.');
-  const path=`images/${name}.${ext}`;
+  const name=fileName(), ext=getExt();
+  if(!token){$('setup').hidden=false;return say('토큰을 먼저 저장해 주세요.')}
+  if(!picked)return say('파일을 먼저 골라 주세요.');
+  if(!valid(name))return say('이름은 영문, 숫자, -, _ 만 쓸 수 있어요.');
+  if(!validExt(ext))return say('확장자를 확인해 주세요.');
+  const path=pathOf(name,ext);
   const api=`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`;
   const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github.object+json'};
   $('up').disabled=true;
@@ -163,23 +179,29 @@ $('up').onclick=async()=>{
   say('올리는 중…');
   try{
     const old=await fetch(api,{headers,cache:'no-store'});
-    if(!old.ok&&old.status!==404)throw new Error(`확인 실패 (${old.status}). 토큰을 확인해줘.`);
+    if(!old.ok&&old.status!==404)throw new Error(`확인 실패 (${old.status}). 토큰을 확인해 주세요.`);
     const sha=old.ok?(await old.json()).sha:undefined;
-    if(sha&&!confirm(`${name}.${ext} 이미 있어. 새 사진으로 바꿀까?`))return say('취소했어.');
+    if(sha&&!confirm(`${name}.${ext} 파일이 이미 있어요. 새 파일로 바꿀까요?`))return say('취소했어요.');
     const content=await base64(await convert(picked,ext));
     const res=await fetch(api,{method:'PUT',headers,body:JSON.stringify({message:'upload '+path,content,sha})});
-    if(!res.ok)throw new Error(`업로드 실패 (${res.status}). 토큰의 Contents 쓰기 권한을 확인해줘.`);
+    if(!res.ok)throw new Error(`업로드 실패 (${res.status}). 토큰의 Contents 쓰기 권한을 확인해 주세요.`);
     done=BASE+path;
     $('result').hidden=false;
-    say('사진이 보이기까지 몇 분 걸릴 수 있어.');
+    say('링크가 열리기까지 몇 분 걸릴 수 있어요.');
   }catch(e){say(e.message)}
   finally{$('up').disabled=false}
 };
 
-const copy=t=>navigator.clipboard.writeText(t).then(()=>say('복사했어.'),()=>say('복사가 안 돼. 직접 선택해서 복사해줘.'));
-$('copy').onclick=()=>$('link').href?copy($('link').href):say('파일 이름부터 정해줘.');
+const copy=t=>navigator.clipboard.writeText(t).then(()=>say('복사했어요.'),()=>say('복사가 안 돼요. 직접 선택해서 복사해 주세요.'));
+$('copy').onclick=()=>$('link').href?copy($('link').href):say('파일 이름부터 정해 주세요.');
 $('copydone').onclick=()=>copy(done);
-$('tag').onclick=()=>copy(`<img src="${done}" alt="">`);
+$('tag').onclick=()=>{
+  const x=done.split('.').pop();
+  copy(IMG.includes(x)||x==='svg'?`<img src="${done}" alt="">`
+    :['mp3','wav','ogg','m4a'].includes(x)?`<audio src="${done}" controls></audio>`
+    :['mp4','webm'].includes(x)?`<video src="${done}" controls></video>`
+    :`<a href="${done}">${done.split('/').pop()}</a>`);
+};
 </script>
 </body>
 </html>
